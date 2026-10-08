@@ -12,3 +12,10 @@ gmapsdata
 deploy/saas/.env
 deploy/saas/.env.worker
 deploy/saas/admin-credentials.txt
+
+# Python deployment helper caches
+scripts/__pycache__/
+scripts/deploy/__pycache__/
+
+# Plaintext deployment credentials (local only)
+.deploy-secrets*.json

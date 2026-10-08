@@ -9,3 +9,4 @@ gmapsdata
 webdata
 cache
 bin
+**/.deploy-secrets*.json
