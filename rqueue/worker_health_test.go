@@ -32,3 +32,18 @@ func TestHTTPWorkerHealth(t *testing.T) {
 		})
 	}
 }
+
+func TestExternalWorkerHealthAddress(t *testing.T) {
+	for _, tc := range []struct{ port, want string }{
+		{"", "100.64.0.1:18080"},
+		{"18081", "100.64.0.1:18081"},
+		{"18082", "100.64.0.1:18082"},
+		{"bad", "100.64.0.1:18080"},
+		{"0", "100.64.0.1:18080"},
+		{"65536", "100.64.0.1:18080"},
+	} {
+		if got := externalWorkerHealthAddress("100.64.0.1", tc.port); got != tc.want {
+			t.Errorf("port %q: got %q, want %q", tc.port, got, tc.want)
+		}
+	}
+}

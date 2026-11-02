@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -528,7 +529,7 @@ func (w *WorkerHealthCheckWorker) Work(ctx context.Context, _ *river.Job[WorkerH
 	// This also heals workers stuck with raw provider statuses (e.g. "new", "running")
 	// by normalizing them to "active" when reachable.
 	rows, err := w.dbPool.Query(ctx,
-		`SELECT id, status, ip_address, provider FROM provisioned_resources
+		`SELECT id, status, ip_address, provider, COALESCE(metadata->>'health_port', '') FROM provisioned_resources
 		 WHERE status NOT IN ('failed', 'deleted', 'deleting') AND ip_address != '' AND deleted_at IS NULL`,
 	)
 	if err != nil {
@@ -537,17 +538,18 @@ func (w *WorkerHealthCheckWorker) Work(ctx context.Context, _ *river.Job[WorkerH
 	defer rows.Close()
 
 	type worker struct {
-		id       int
-		status   string
-		ip       string
-		provider string
+		id         int
+		status     string
+		ip         string
+		provider   string
+		healthPort string
 	}
 
 	var workers []worker
 
 	for rows.Next() {
 		var wr worker
-		if err := rows.Scan(&wr.id, &wr.status, &wr.ip, &wr.provider); err != nil {
+		if err := rows.Scan(&wr.id, &wr.status, &wr.ip, &wr.provider, &wr.healthPort); err != nil {
 			return fmt.Errorf("failed to scan worker: %w", err)
 		}
 
@@ -562,7 +564,7 @@ func (w *WorkerHealthCheckWorker) Work(ctx context.Context, _ *river.Job[WorkerH
 	for _, wr := range workers {
 		var health *healthResult
 		if wr.provider == "external" {
-			health = checkHTTPWorkerHealth(ctx, net.JoinHostPort(wr.ip, "18080"))
+			health = checkHTTPWorkerHealth(ctx, externalWorkerHealthAddress(wr.ip, wr.healthPort))
 		} else {
 			if signer == nil {
 				keyJSON, keyErr := getDecryptedConfig(ctx, w.dbPool, w.encryptionKey, configSSHKeyPair)
@@ -866,4 +868,14 @@ func (c *Client) StartWorkerHealthChecks(ctx context.Context, encryptionKey []by
 			}
 		}
 	}()
+}
+
+// externalWorkerHealthAddress preserves the original port for legacy registrations.
+func externalWorkerHealthAddress(ip, configuredPort string) string {
+	const defaultPort = 18080
+	port, err := strconv.Atoi(configuredPort)
+	if err != nil || port < 1 || port > 65535 {
+		port = defaultPort
+	}
+	return net.JoinHostPort(ip, strconv.Itoa(port))
 }
