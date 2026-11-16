@@ -113,27 +113,28 @@ type Entry struct {
 	Longtitude float64 `json:"longtitude"`
 	Status     string  `json:"status"`
 	// OpeningStatus is the time-sensitive opening-hours label at scrape time.
-	OpeningStatus       string       `json:"opening_status,omitempty"`
-	Description         string       `json:"description"`
-	ReviewsLink         string       `json:"reviews_link"`
-	Thumbnail           string       `json:"thumbnail"`
-	Timezone            string       `json:"timezone"`
-	PriceRange          string       `json:"price_range"`
-	DataID              string       `json:"data_id"`
-	StreetViewURL       string       `json:"street_view_url"`
-	PlaceID             string       `json:"place_id"`
-	Images              []Image      `json:"images"`
-	Reservations        []LinkSource `json:"reservations"`
-	OrderOnline         []LinkSource `json:"order_online"`
-	Menu                LinkSource   `json:"menu"`
-	Owner               Owner        `json:"owner"`
-	CompleteAddress     Address      `json:"complete_address"`
-	CreditCardsAccepted []string     `json:"credit_cards_accepted"`
-	About               []About      `json:"about"`
-	UserReviews         []Review     `json:"user_reviews"`
-	UserReviewsExtended []Review     `json:"user_reviews_extended"`
-	Emails              []string     `json:"emails"`
-	Raw                 []any        `json:"raw"`
+	OpeningStatus       string            `json:"opening_status,omitempty"`
+	Description         string            `json:"description"`
+	ReviewsLink         string            `json:"reviews_link"`
+	Thumbnail           string            `json:"thumbnail"`
+	Timezone            string            `json:"timezone"`
+	PriceRange          string            `json:"price_range"`
+	DataID              string            `json:"data_id"`
+	StreetViewURL       string            `json:"street_view_url"`
+	PlaceID             string            `json:"place_id"`
+	Images              []Image           `json:"images"`
+	Reservations        []LinkSource      `json:"reservations"`
+	OrderOnline         []LinkSource      `json:"order_online"`
+	Menu                LinkSource        `json:"menu"`
+	Owner               Owner             `json:"owner"`
+	CompleteAddress     Address           `json:"complete_address"`
+	CreditCardsAccepted []string          `json:"credit_cards_accepted"`
+	About               []About           `json:"about"`
+	UserReviews         []Review          `json:"user_reviews"`
+	UserReviewsExtended []Review          `json:"user_reviews_extended"`
+	Emails              []string          `json:"emails"`
+	Raw                 []any             `json:"raw"`
+	ReviewCollection    *ReviewCollection `json:"review_collection,omitempty"`
 }
 
 // entryAlias is used inside Marshal/UnmarshalJSON to avoid infinite recursion
@@ -274,6 +275,7 @@ func (e *Entry) CsvHeaders() []string {
 		"user_reviews_extended",
 		"emails",
 		"raw",
+		"review_collection",
 	}
 }
 
@@ -316,6 +318,7 @@ func (e *Entry) CsvRow() []string {
 		stringify(e.UserReviewsExtended),
 		stringSliceToString(e.Emails),
 		stringify(e.Raw),
+		stringify(e.ReviewCollection),
 	}
 }
 
@@ -327,7 +330,7 @@ func (e *Entry) AddExtraReviews(pages [][]byte) {
 	for _, page := range pages {
 		reviews := extractReviews(page)
 		if len(reviews) > 0 {
-			e.UserReviewsExtended = append(e.UserReviewsExtended, reviews...)
+			e.UserReviewsExtended = appendUniqueReviews(e.UserReviewsExtended, reviews)
 		}
 	}
 }
@@ -484,14 +487,7 @@ func EntryFromJSON(raw []byte, reviewCountOnly ...bool) (entry Entry, err error)
 		entry.Owner.Link = fmt.Sprintf("https://www.google.com/maps/contrib/%s", entry.Owner.ID)
 	}
 
-	entry.CompleteAddress = Address{
-		Borough:    getNthElementAndCast[string](darray, 183, 1, 0),
-		Street:     getNthElementAndCast[string](darray, 183, 1, 1),
-		City:       getNthElementAndCast[string](darray, 183, 1, 3),
-		PostalCode: getNthElementAndCast[string](darray, 183, 1, 4),
-		State:      getNthElementAndCast[string](darray, 183, 1, 5),
-		Country:    getNthElementAndCast[string](darray, 183, 1, 6),
-	}
+	entry.CompleteAddress = completeAddressFromPlaceArray(darray)
 
 	populateAbout(&entry, darray)
 
