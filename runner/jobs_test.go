@@ -30,9 +30,51 @@ func TestCreateGridSeedJobsRejectsInvalidZoom(t *testing.T) {
 		nil,
 		nil,
 		false,
+		"",
 	)
 	if err == nil || !strings.Contains(err.Error(), "invalid zoom level") {
 		t.Fatalf("expected invalid zoom level error, got %v", err)
+	}
+}
+
+func TestCreateGridSeedJobsPreservesCustomValidatorAndCompletionTracker(t *testing.T) {
+	t.Parallel()
+
+	tracker := &recordingSeedTracker{}
+
+	const validatorURL = "https://example.com/validate"
+
+	jobs, err := runner.CreateGridSeedJobs(
+		"en",
+		strings.NewReader("coffee"),
+		10,
+		false,
+		grid.BoundingBox{MinLat: 40.30, MinLon: -3.80, MaxLat: 40.31, MaxLon: -3.79},
+		1.0,
+		15,
+		nil,
+		nil,
+		true,
+		validatorURL,
+		runner.WithCompletionTracker(tracker),
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(jobs) == 0 {
+		t.Fatal("expected grid jobs")
+	}
+
+	for _, seed := range jobs {
+		job, ok := seed.(*gmaps.GmapJob)
+		if !ok {
+			t.Fatalf("expected *gmaps.GmapJob, got %T", seed)
+		}
+
+		if job.ValidatePlaceIdUrl != validatorURL || job.CompletionTracker != tracker || !job.ExtractExtraReviews {
+			t.Fatalf("grid job lost validator, completion tracker, or extra review setting: %+v", job)
+		}
 	}
 }
 
@@ -51,6 +93,7 @@ func TestCreateSeedJobsRejectsEmptyQueryBeforeCustomID(t *testing.T) {
 		nil,
 		nil,
 		false,
+		"",
 	)
 	if err == nil || !strings.Contains(err.Error(), "empty query text") {
 		t.Fatalf("expected empty query text error, got %v", err)
@@ -78,6 +121,7 @@ func TestCreateGridSeedJobsRejectsEmptyQueryBeforeCustomID(t *testing.T) {
 		nil,
 		nil,
 		false,
+		"",
 	)
 	if err == nil || !strings.Contains(err.Error(), "empty query text") {
 		t.Fatalf("expected empty query text error, got %v", err)
@@ -99,6 +143,7 @@ func TestCreateSeedJobsSkipsCompletedInputs(t *testing.T) {
 		nil,
 		nil,
 		false,
+		"",
 		runner.WithDeterministicSeedIDs(),
 		runner.WithCompletedInputSkipper(func(inputID string) bool {
 			return strings.HasPrefix(inputID, "resume:")
@@ -130,6 +175,7 @@ func TestCreateSeedJobsAddsCompletionTracker(t *testing.T) {
 		nil,
 		nil,
 		false,
+		"",
 		runner.WithCompletionTracker(tracker),
 	)
 	if err != nil {

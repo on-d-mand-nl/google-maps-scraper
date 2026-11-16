@@ -206,6 +206,7 @@ func CreateGridSeedJobs(
 	dedup deduper.Deduper,
 	exitMonitor exiter.Exiter,
 	extraReviews bool,
+	validatePlaceIDURL string,
 	opts ...SeedJobOption,
 ) ([]scrapemate.IJob, error) {
 	createCfg := newSeedJobConfig(opts...)
@@ -277,6 +278,7 @@ func CreateGridSeedJobs(
 				email,
 				cell.GeoCoordinates(),
 				zoom,
+				validatePlaceIDURL,
 				opts...,
 			)
 
