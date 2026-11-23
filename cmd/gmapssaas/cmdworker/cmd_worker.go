@@ -37,6 +37,12 @@ var Command = &cli.Command{
 	Name:  "worker",
 	Usage: "Start the scraper worker",
 	Flags: []cli.Flag{
+		&cli.IntFlag{
+			Name:    "health-port",
+			Usage:   "Port for this worker's health endpoint",
+			Value:   8080,
+			Sources: cli.EnvVars("WORKER_HEALTH_PORT"),
+		},
 		&cli.StringFlag{
 			Name:    "database-url",
 			Usage:   "PostgreSQL connection string",
@@ -76,6 +82,11 @@ var Command = &cli.Command{
 		},
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
+		healthPort := cmd.Int("health-port")
+		if healthPort < 1 || healthPort > 65535 {
+			return fmt.Errorf("health-port must be between 1 and 65535")
+		}
+
 		// Setup shutdown signal handling
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -133,7 +144,7 @@ var Command = &cli.Command{
 		manager.CentralWriter().OnResultsSaved = AddResultsCollected
 
 		// Start health endpoint server
-		go runHealthServer(ctx, manager)
+		go runHealthServer(ctx, manager, healthPort)
 
 		// Create the River client with worker support
 		client, err := rqueue.NewWorkerClient(dbPool, manager)
@@ -194,7 +205,7 @@ func parseProxies(val string) []string {
 	return proxies
 }
 
-func runHealthServer(ctx context.Context, manager *scraper.ScraperManager) {
+func runHealthServer(ctx context.Context, manager *scraper.ScraperManager, port int) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		uptime := time.Since(workerStats.startedAt).Truncate(time.Second)
@@ -232,7 +243,7 @@ func runHealthServer(ctx context.Context, manager *scraper.ScraperManager) {
 	})
 
 	server := &http.Server{
-		Addr:              ":8080",
+		Addr:              fmt.Sprintf(":%d", port),
 		Handler:           mux,
 		ReadHeaderTimeout: 30 * time.Second,
 	}
@@ -247,7 +258,7 @@ func runHealthServer(ctx context.Context, manager *scraper.ScraperManager) {
 		_ = server.Shutdown(shutdownCtx)
 	}(ctx)
 
-	log.Info("starting health server on :8080")
+	log.Info("starting health server", "address", server.Addr)
 
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Error("health server error", "error", err)
