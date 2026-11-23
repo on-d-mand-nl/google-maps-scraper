@@ -489,7 +489,7 @@ func EntryFromJSON(raw []byte, reviewCountOnly ...bool) (entry Entry, err error)
 
 	entry.CompleteAddress = completeAddressFromPlaceArray(darray)
 
-	populateAbout(&entry, darray)
+	entry.About, entry.CreditCardsAccepted = aboutFromPlaceArray(darray)
 
 	entry.ReviewsPerRating = map[int]int{
 		1: int(getNthElementAndCast[float64](darray, 175, 3, 0)),
@@ -1021,8 +1021,12 @@ func filterAndSortEntriesWithinRadius(entries []*Entry, lat, lon, radius float64
 	return slices.Collect(iter.Seq[*Entry](resultIterator))
 }
 
-func populateAbout(entry *Entry, darray []any) {
+// aboutFromPlaceArray reads attributes shared by search results and place details.
+func aboutFromPlaceArray(darray []any) (groups []About, cards []string) {
 	aboutI := getNthElementAndCast[[]any](darray, 100, 1)
+	if len(aboutI) > 0 {
+		groups = make([]About, 0, len(aboutI))
+	}
 
 	for i := range aboutI {
 		el := getNthElementAndCast[[]any](aboutI, i)
@@ -1045,11 +1049,12 @@ func populateAbout(entry *Entry, darray []any) {
 			}
 
 			if about.ID == "payments" && opt.Name == "Credit cards" && len(opt.Values) > 0 {
-				entry.CreditCardsAccepted = mergeStringSlices(entry.CreditCardsAccepted, opt.Values)
+				cards = mergeStringSlices(cards, opt.Values)
 			}
 		}
 
-		entry.About = append(entry.About, about)
+		groups = append(groups, about)
 	}
 
+	return groups, cards
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gosom/google-maps-scraper/gmaps"
+	"github.com/gosom/scrapemate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -233,4 +234,32 @@ func TestCentralWriter_FlushSanitizesEntriesBeforeSave(t *testing.T) {
 	require.Len(t, saved, 1)
 	assert.Equal(t, "Title", saved[0].Title)
 	assert.Equal(t, "literal \\u0000 plusnul", saved[0].Description)
+}
+
+func TestCentralWriterKeepsPaginatedSearchResultsOnOriginalJob(t *testing.T) {
+	var saved []*gmaps.Entry
+
+	writer := NewCentralWriter(nil, noopSave(&saved))
+	completion := writer.RegisterJob("river-job", 42, "cafes")
+
+	for _, batch := range []struct{ id, parent string }{{"river-job", ""}, {"batch-2", "river-job"}, {"batch-3", "river-job"}} {
+		job := gmaps.NewSearchJob(&gmaps.MapSearchParams{Query: "cafes"})
+		job.ID = batch.id
+		job.ParentID = batch.parent
+		writer.processResult(scrapemate.Result{
+			Job:  job,
+			Data: []*gmaps.Entry{{ID: "river-job", Title: batch.id}},
+		})
+	}
+
+	writer.Flush("river-job")
+
+	result := <-completion
+	require.NoError(t, result.Err)
+	require.Equal(t, 3, result.ResultCount)
+	require.Len(t, saved, 3)
+
+	for _, entry := range saved {
+		require.Equal(t, "river-job", entry.ID)
+	}
 }

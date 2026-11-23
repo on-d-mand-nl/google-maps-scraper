@@ -23,12 +23,15 @@ func (w *gridFilterWriter) Run(ctx context.Context, in <-chan scrapemate.Result)
 
 	filtered := make(chan scrapemate.Result)
 
-	var group errgroup.Group
+	group, ctx := errgroup.WithContext(ctx)
 
 	group.Go(func() error {
-		defer cancel()
+		err := w.next.Run(ctx, filtered)
+		if err == nil {
+			cancel()
+		}
 
-		return w.next.Run(ctx, filtered)
+		return err
 	})
 	group.Go(func() error {
 		defer close(filtered)

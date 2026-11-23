@@ -204,8 +204,13 @@ func (cw *CentralWriter) processResult(result scrapemate.Result) {
 
 	if entries, ok := result.Data.([]*gmaps.Entry); ok {
 		for _, entry := range entries {
-			entry.ID = jobID
-			cw.AddResult(jobID, entry)
+			entryJobID := entry.ID
+			if entryJobID == "" {
+				entryJobID = jobID
+			}
+
+			entry.ID = entryJobID
+			cw.AddResult(entryJobID, entry)
 		}
 
 		cw.markCompletedFromResult(result, len(entries))

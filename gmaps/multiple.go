@@ -26,9 +26,17 @@ func ParseSearchResults(raw []byte) ([]*Entry, error) {
 		return nil, fmt.Errorf("invalid business list structure")
 	}
 
-	items := getNthElementAndCast[[]any](container, 1)
+	if len(container) < 2 {
+		return nil, fmt.Errorf("missing business list")
+	}
+
+	items, ok := container[1].([]any)
+	if !ok && container[1] != nil {
+		return nil, fmt.Errorf("invalid business list")
+	}
+
 	if len(items) < 2 {
-		return nil, fmt.Errorf("empty business list")
+		return []*Entry{}, nil
 	}
 
 	entries := make([]*Entry, 0, len(items)-1)
@@ -49,7 +57,12 @@ func ParseSearchResults(raw []byte) ([]*Entry, error) {
 
 		entry.ID = getNthElementAndCast[string](business, 0)
 		entry.Title = getNthElementAndCast[string](business, 11)
+
 		entry.Categories = toStringSlice(getNthElementAndCast[[]any](business, 13))
+		if len(entry.Categories) > 0 {
+			entry.Category = entry.Categories[0]
+		}
+
 		entry.WebSite = getNthElementAndCast[string](business, 7, 0)
 
 		entry.ReviewRating = getNthElementAndCast[float64](business, 4, 7)
@@ -76,14 +89,35 @@ func ParseSearchResults(raw []byte) ([]*Entry, error) {
 		entry.Phone = strings.ReplaceAll(getNthElementAndCast[string](business, 178, 0, 0), " ", "")
 		entry.OpenHours = getHours(business)
 		entry.CompleteAddress = completeAddressFromPlaceArray(business)
-		entry.Status = getNthElementAndCast[string](business, 34, 4, 4)
+		// Operating-hour labels are separate from permanent closure state.
+		entry.Status = ""
+		if status := getNthElementAndCast[string](business, 34, 4, 4); status == "CLOSED" || status == "PERMANENTLY_CLOSED" || status == "TEMPORARILY_CLOSED" {
+			entry.Status = status
+		}
 		entry.Timezone = getNthElementAndCast[string](business, 30)
 		entry.DataID = getNthElementAndCast[string](business, 10)
+		entry.PlaceID = getNthElementAndCast[string](business, 78)
+
+		entry.Cid = cidFromDataID(entry.DataID)
+		if entry.PlaceID != "" {
+			query := url.Values{
+				"api":            {"1"},
+				"query":          {entry.Title},
+				"query_place_id": {entry.PlaceID},
+			}
+			entry.Link = "https://www.google.com/maps/search/?" + query.Encode()
+		} else if entry.Cid != "" {
+			entry.Link = "https://www.google.com/maps?cid=" + entry.Cid
+		}
+
+		entry.ReviewsLink = getNthElementAndCast[string](business, 4, 3, 0)
+		entry.Description = getNthElementAndCast[string](business, 32, 1, 1)
+		entry.About, entry.CreditCardsAccepted = aboutFromPlaceArray(business)
+		entry.Reservations, entry.OrderOnline = searchActions(business)
 
 		entry.PlusCode = olc.Encode(entry.Latitude, entry.Longtitude, 10)
 
 		populateFastDetails(&entry, business)
-
 		entry.Raw = business
 
 		entries = append(entries, &entry)
@@ -101,6 +135,25 @@ func toStringSlice(arr []any) []string {
 	return ans
 }
 
+// cidFromDataID converts the unsigned hexadecimal feature ID to a decimal CID.
+func cidFromDataID(dataID string) string {
+	location, feature, ok := strings.Cut(dataID, ":")
+	if !ok || !strings.HasPrefix(location, "0x") || !strings.HasPrefix(feature, "0x") {
+		return ""
+	}
+
+	if _, err := strconv.ParseUint(strings.TrimPrefix(location, "0x"), 16, 64); err != nil {
+		return ""
+	}
+
+	cid, err := strconv.ParseUint(strings.TrimPrefix(feature, "0x"), 16, 64)
+	if err != nil {
+		return ""
+	}
+
+	return strconv.FormatUint(cid, 10)
+}
+
 // populateFastDetails maps additional fields already present in a search response.
 // Google array offsets are shared with the detail response where applicable.
 func populateFastDetails(entry *Entry, business []any) {
@@ -112,11 +165,6 @@ func populateFastDetails(entry *Entry, business []any) {
 	if entry.PlaceID == "" {
 		if reviewsURL, err := url.Parse(entry.ReviewsLink); err == nil {
 			entry.PlaceID = reviewsURL.Query().Get("placeid")
-		}
-	}
-	if _, hexID, ok := strings.Cut(entry.DataID, ":"); ok {
-		if cid, err := strconv.ParseUint(strings.TrimPrefix(hexID, "0x"), 16, 64); err == nil {
-			entry.Cid = strconv.FormatUint(cid, 10)
 		}
 	}
 	if entry.PlaceID != "" {
@@ -132,14 +180,6 @@ func populateFastDetails(entry *Entry, business []any) {
 		case "CLOSED", "PERMANENTLY_CLOSED", "TEMPORARILY_CLOSED":
 			entry.Status = status
 		}
-	}
-	entry.CompleteAddress = Address{
-		Borough:    getNthElementAndCast[string](business, 183, 1, 0),
-		Street:     getNthElementAndCast[string](business, 183, 1, 1),
-		City:       getNthElementAndCast[string](business, 183, 1, 3),
-		PostalCode: getNthElementAndCast[string](business, 183, 1, 4),
-		State:      getNthElementAndCast[string](business, 183, 1, 5),
-		Country:    getNthElementAndCast[string](business, 183, 1, 6),
 	}
 	entry.WebSite = extractActualURL(entry.WebSite)
 	// Prefer the explicitly supplied international variant; never infer a country code.
@@ -160,20 +200,4 @@ func populateFastDetails(entry *Entry, business []any) {
 		}
 		return r
 	}, entry.Phone)
-	populateAbout(entry, business)
-	entry.Reservations = getLinkSource(getLinkSourceParams{arr: getNthElementAndCast[[]any](business, 46), link: []int{0}, source: []int{1}})
-	for _, value := range getNthElementAndCast[[]any](business, 75, 0) {
-		action, ok := value.([]any)
-		if !ok {
-			continue
-		}
-		// Action type 1 is a reservation. Do not mislabel its provider links as ordering links.
-		if getNthElementAndCast[float64](action, 0) != 1 {
-			continue
-		}
-		link := getNthElementAndCast[string](action, 5, 1, 2, 0)
-		if link != "" {
-			entry.Reservations = append(entry.Reservations, LinkSource{Link: link, Source: "Google Maps"})
-		}
-	}
 }
