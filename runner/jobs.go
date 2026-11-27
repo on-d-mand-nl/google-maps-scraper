@@ -61,7 +61,7 @@ func CreateSeedJobs(
 	dedup deduper.Deduper,
 	exitMonitor exiter.Exiter,
 	extraReviews bool,
-	validatePlaceIdUrl string,
+	validatePlaceIDURL string,
 	opts ...SeedJobOption,
 ) (jobs []scrapemate.IJob, err error) {
 	createCfg := newSeedJobConfig(opts...)
@@ -149,15 +149,15 @@ func CreateSeedJobs(
 				opts = append(opts, gmaps.WithExtraReviews())
 			}
 
-			if validatePlaceIdUrl != "" {
-				opts = append(opts, gmaps.WithValidatePlaceIdUrl(validatePlaceIdUrl))
+			if validatePlaceIDURL != "" {
+				opts = append(opts, gmaps.WithValidatePlaceIdUrl(validatePlaceIDURL))
 			}
 
 			if createCfg.completionTracker != nil {
 				opts = append(opts, gmaps.WithGmapCompletionTracker(createCfg.completionTracker))
 			}
 
-			job = gmaps.NewGmapJob(id, langCode, query, maxDepth, email, geoCoordinates, zoom, validatePlaceIdUrl, opts...)
+			job = gmaps.NewGmapJob(id, langCode, query, maxDepth, email, geoCoordinates, zoom, validatePlaceIDURL, opts...)
 		} else {
 			jparams := gmaps.MapSearchParams{
 				Location: gmaps.MapLocation{

@@ -561,6 +561,7 @@ func (w *WorkerHealthCheckWorker) Work(ctx context.Context, _ *river.Job[WorkerH
 	}
 
 	var signer ssh.Signer
+
 	for _, wr := range workers {
 		var health *healthResult
 		if wr.provider == "external" {
@@ -568,18 +569,22 @@ func (w *WorkerHealthCheckWorker) Work(ctx context.Context, _ *river.Job[WorkerH
 		} else {
 			if signer == nil {
 				keyJSON, keyErr := getDecryptedConfig(ctx, w.dbPool, w.encryptionKey, configSSHKeyPair)
+
 				var key infra.SSHKey
 				if keyErr == nil {
 					keyErr = json.Unmarshal([]byte(keyJSON), &key)
 				}
+
 				if keyErr == nil {
 					signer, keyErr = ssh.ParsePrivateKey([]byte(key.Key))
 				}
+
 				if keyErr != nil {
 					log.Error("failed to load SSH key for worker health", "error", keyErr)
 					continue
 				}
 			}
+
 			health = checkWorkerHealth(ctx, wr.ip, signer)
 		}
 
@@ -829,25 +834,32 @@ func runSSHCommand(ctx context.Context, client *ssh.Client, cmd string) (string,
 func checkHTTPWorkerHealth(ctx context.Context, address string) *healthResult {
 	checkedAt := time.Now().UTC().Format(time.RFC3339)
 	unreachable := &healthResult{Reachable: false, CheckedAt: checkedAt}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/health", nil)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/health", http.NoBody)
 	if err != nil {
 		return unreachable
 	}
+
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 	resp, err := client.Do(req)
 	if err != nil {
 		return unreachable
 	}
 	defer resp.Body.Close()
+
 	if resp.StatusCode != http.StatusOK {
 		return unreachable
 	}
+
 	var health healthResult
 	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil || health.Status != "ok" {
 		return unreachable
 	}
+
 	health.Reachable = true
 	health.CheckedAt = checkedAt
+
 	return &health
 }
 
@@ -855,12 +867,15 @@ func checkHTTPWorkerHealth(ctx context.Context, address string) *healthResult {
 func (c *Client) StartWorkerHealthChecks(ctx context.Context, encryptionKey []byte) {
 	go func() {
 		worker := &WorkerHealthCheckWorker{dbPool: c.dbPool, encryptionKey: encryptionKey}
+
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
+
 		for {
 			if err := worker.Work(ctx, nil); err != nil && ctx.Err() == nil {
 				log.Error("worker health check failed", "error", err)
 			}
+
 			select {
 			case <-ctx.Done():
 				return
@@ -873,9 +888,11 @@ func (c *Client) StartWorkerHealthChecks(ctx context.Context, encryptionKey []by
 // externalWorkerHealthAddress preserves the original port for legacy registrations.
 func externalWorkerHealthAddress(ip, configuredPort string) string {
 	const defaultPort = 18080
+
 	port, err := strconv.Atoi(configuredPort)
 	if err != nil || port < 1 || port > 65535 {
 		port = defaultPort
 	}
+
 	return net.JoinHostPort(ip, strconv.Itoa(port))
 }

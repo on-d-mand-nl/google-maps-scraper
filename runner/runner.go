@@ -85,7 +85,7 @@ type Config struct {
 	DisablePageReuse         bool
 	ExtraReviews             bool
 	GeoCoordinates           string
-	ValidatePlaceIdUrl       string
+	ValidatePlaceIdUrl       string //nolint:revive // Preserve the exported configuration field used by existing integrations.
 	LeadsDBAPIKey            string
 	BrowserPoolSize          int
 	MaxPagesPerBrowser       int

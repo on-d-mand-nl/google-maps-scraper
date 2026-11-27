@@ -25,12 +25,14 @@ var Command = &cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{Name: "database-url", Sources: cli.EnvVars(saas.EnvDatabaseURL), Required: true},
 			},
-			Action: func(ctx context.Context, cmd *cli.Command) error {
+			Action: func(_ context.Context, cmd *cli.Command) error {
 				n, err := migrations.RunWithDSN(cmd.String("database-url"))
 				if err != nil {
 					return err
 				}
+
 				fmt.Printf("Applied %d migrations\n", n)
+
 				return nil
 			},
 		},

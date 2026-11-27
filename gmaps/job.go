@@ -37,7 +37,7 @@ type GmapJob struct {
 	ExtractExtraReviews     bool
 	WriterManagedCompletion bool
 	CompletionTracker       CompletionTracker
-	ValidatePlaceIdUrl      string
+	ValidatePlaceIdUrl      string //nolint:revive // Preserve the exported field and gob name used by existing queued jobs.
 }
 
 func NewGmapJob(
@@ -46,7 +46,7 @@ func NewGmapJob(
 	extractEmail bool,
 	geoCoordinates string,
 	zoom int,
-	validatePlaceIdUrl string,
+	validatePlaceIDURL string,
 	opts ...GmapJobOptions,
 ) *GmapJob {
 	var mapURL string
@@ -84,7 +84,7 @@ func NewGmapJob(
 		MaxDepth:           maxDepth,
 		LangCode:           langCode,
 		ExtractEmail:       extractEmail,
-		ValidatePlaceIdUrl: validatePlaceIdUrl,
+		ValidatePlaceIdUrl: validatePlaceIDURL,
 	}
 
 	for _, opt := range opts {
@@ -106,6 +106,9 @@ func WithExitMonitor(e exiter.Exiter) GmapJobOptions {
 	}
 }
 
+// WithValidatePlaceIdUrl configures the custom validator for place URLs.
+//
+//nolint:revive // Preserve the exported option name used by existing integrations.
 func WithValidatePlaceIdUrl(v string) GmapJobOptions {
 	return func(j *GmapJob) {
 		j.ValidatePlaceIdUrl = v
@@ -181,7 +184,6 @@ func (j *GmapJob) Process(ctx context.Context, resp *scrapemate.Response) (any, 
 	} else {
 		doc.Find(`div[role=feed] div[jsaction]>a`).Each(func(_ int, s *goquery.Selection) {
 			if href := s.AttrOr("href", ""); href != "" {
-
 				if j.ValidatePlaceIdUrl != "" {
 					// Make GET request
 					resp, err := http.Get(j.ValidatePlaceIdUrl + "?url=" + url.QueryEscape(href))
@@ -279,12 +281,13 @@ func (j *GmapJob) BrowserActions(ctx context.Context, page scrapemate.BrowserPag
 	}
 
 	feedFound := false
+
 	for _, sel := range selectors {
 		err := page.WaitForSelector(sel, 700*time.Millisecond)
-
 		if err == nil {
 			feedFound = true
 			feedSelector = sel
+
 			break
 		}
 	}
@@ -416,9 +419,14 @@ func scroll(ctx context.Context,
 		return false;
 	}`, scrollSelector))
 
+	found, ok := hasElement.(bool)
+	if err == nil && !ok {
+		return 0, fmt.Errorf("scrollable element check returned %T, expected bool", hasElement)
+	}
+
 	if err != nil {
 		fmt.Printf("Error checking for scrollable elements: %v\n", err)
-	} else if hasElement.(bool) == false {
+	} else if !found {
 		fmt.Println("No scrollable elements found, will try to scroll the document body")
 
 		// If no elements found, just scroll the document and return
@@ -427,7 +435,6 @@ func scroll(ctx context.Context,
 				window.scrollBy(0, 500);
 				return document.body.scrollHeight;
 			}`)
-
 			if err != nil {
 				return i, fmt.Errorf("failed to scroll document: %w", err)
 			}
@@ -541,13 +548,13 @@ func scroll(ctx context.Context,
 				window.scrollBy(0, 500);
 				return true;
 			}`)
-
 			if fallbackErr != nil {
 				return cnt, err // Return the original error if fallback also fails
 			}
 
 			// Wait and continue
 			page.WaitForTimeout(500)
+
 			continue
 		}
 
@@ -570,7 +577,6 @@ func scroll(ctx context.Context,
 				console.log("Used window.scrollBy because height is unchanged or zero");
 				return true;
 			}`)
-
 			if byErr != nil {
 				// If even this fails, break the loop
 				break

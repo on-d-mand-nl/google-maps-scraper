@@ -1,3 +1,4 @@
+//nolint:testpackage // Exercise private worker health and port-selection helpers without exporting them.
 package rqueue
 
 import (
@@ -20,12 +21,14 @@ func TestHTTPWorkerHealth(t *testing.T) {
 		{"unhealthy", `{"status":"error"}`, 200, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.code); _, _ = w.Write([]byte(tc.body)) }))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code); _, _ = w.Write([]byte(tc.body)) }))
 			defer server.Close()
+
 			result := checkHTTPWorkerHealth(context.Background(), strings.TrimPrefix(server.URL, "http://"))
 			if result.Reachable != tc.reachable || result.CheckedAt == "" {
 				t.Fatalf("unexpected health: %+v", result)
 			}
+
 			if tc.reachable && result.ResultsCollected != 8 {
 				t.Fatalf("metrics lost: %+v", result)
 			}

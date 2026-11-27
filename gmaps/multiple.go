@@ -94,6 +94,7 @@ func ParseSearchResults(raw []byte) ([]*Entry, error) {
 		if status := getNthElementAndCast[string](business, 34, 4, 4); status == "CLOSED" || status == "PERMANENTLY_CLOSED" || status == "TEMPORARILY_CLOSED" {
 			entry.Status = status
 		}
+
 		entry.Timezone = getNthElementAndCast[string](business, 30)
 		entry.DataID = getNthElementAndCast[string](business, 10)
 		entry.PlaceID = getNthElementAndCast[string](business, 78)
@@ -160,18 +161,22 @@ func populateFastDetails(entry *Entry, business []any) {
 	if len(entry.Categories) > 0 {
 		entry.Category = entry.Categories[0]
 	}
+
 	entry.PlaceID = getNthElementAndCast[string](business, 78)
+
 	entry.ReviewsLink = getNthElementAndCast[string](business, 4, 3, 0)
 	if entry.PlaceID == "" {
 		if reviewsURL, err := url.Parse(entry.ReviewsLink); err == nil {
 			entry.PlaceID = reviewsURL.Query().Get("placeid")
 		}
 	}
+
 	if entry.PlaceID != "" {
 		entry.Link = "https://www.google.com/maps/search/?" + url.Values{"api": {"1"}, "query": {entry.Title}, "query_place_id": {entry.PlaceID}}.Encode()
 	} else if entry.Cid != "" {
 		entry.Link = "https://www.google.com/maps?cid=" + entry.Cid
 	}
+
 	entry.Description = getNthElementAndCast[string](business, 32, 1, 1)
 	entry.OpeningStatus = getNthElementAndCast[string](business, 203, 1, 4, 0)
 	// [88][0] can be a business description: only accept known closure enums.
@@ -181,6 +186,7 @@ func populateFastDetails(entry *Entry, business []any) {
 			entry.Status = status
 		}
 	}
+
 	entry.WebSite = extractActualURL(entry.WebSite)
 	// Prefer the explicitly supplied international variant; never infer a country code.
 	for _, value := range getNthElementAndCast[[]any](business, 178, 0, 1) {
@@ -188,16 +194,19 @@ func populateFastDetails(entry *Entry, business []any) {
 		if !ok {
 			continue
 		}
+
 		phone := getNthElementAndCast[string](variant, 0)
 		if strings.HasPrefix(phone, "+") {
 			entry.Phone = phone
 			break
 		}
 	}
+
 	entry.Phone = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) || r == '-' || r == '(' || r == ')' {
 			return -1
 		}
+
 		return r
 	}, entry.Phone)
 }

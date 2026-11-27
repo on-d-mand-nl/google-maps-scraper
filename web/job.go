@@ -89,7 +89,7 @@ type JobData struct {
 	ExtraReviews       bool          `json:"extra_reviews"`
 	MaxTime            time.Duration `json:"max_time"`
 	Proxies            []string      `json:"proxies"`
-	ValidatePlaceIdUrl string        `json:"validate_place_id_url"`
+	ValidatePlaceIdUrl string        `json:"validate_place_id_url"` //nolint:revive // Preserve the exported field and its persisted job JSON contract.
 }
 
 func (d *JobData) Validate() error {

@@ -176,6 +176,7 @@ func (r *fileRunner) Run(ctx context.Context) (err error) {
 			seedOpts...,
 		)
 	}
+
 	if err != nil {
 		return err
 	}

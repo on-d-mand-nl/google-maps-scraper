@@ -224,10 +224,10 @@ func removeFirstLine(data []byte) []byte {
 
 // Altitude calculates the approximate altitude (in meters)
 // for a given viewport size, latitude and zoom level.
-// widthPx, heightPx: viewport dimensions in pixels
+// widthPx: viewport width in pixels; the height argument is retained for call compatibility.
 // lat: latitude in degrees
 // zoom: Google Maps zoom level (integer or float)
-func Altitude(widthPx int, heightPx int, lat float64, zoom float64) float64 {
+func Altitude(widthPx, _ int, lat, zoom float64) float64 {
 	// Convert latitude to radians
 	latRad := lat * math.Pi / 180.0
 
