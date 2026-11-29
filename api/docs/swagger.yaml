@@ -15,9 +15,17 @@ definitions:
         example: invalid request body
         type: string
     type: object
+  api.HealthCheckFeatures:
+    properties:
+      idempotencyKey:
+        example: true
+        type: boolean
+    type: object
   api.HealthCheckResponse:
     description: Health check response indicating service status
     properties:
+      features:
+        $ref: '#/definitions/api.HealthCheckFeatures'
       status:
         example: ok
         type: string
@@ -191,6 +199,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/api.HealthCheckResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
       summary: Health check
       tags:
       - health
@@ -285,6 +297,36 @@ paths:
       summary: Get job status
       tags:
       - scrape
+  /api/v1/requests/{request_id}:
+    get:
+      parameters:
+      - description: Stable UUID for this attempt
+        in: path
+        name: request_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ScrapeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+      summary: Look up a scrape acceptance receipt by its stable request UUID
+      tags:
+      - scrape
   /api/v1/scrape:
     post:
       consumes:
@@ -313,6 +355,44 @@ paths:
           schema:
             $ref: '#/definitions/api.ErrorResponse'
       summary: Submit a scrape job
+      tags:
+      - scrape
+  /api/v1/scrape/idempotent:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Stable UUID for this attempt
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Scrape request parameters
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.ScrapeRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/api.ScrapeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+      summary: Submit or replay a scrape request
       tags:
       - scrape
 schemes:

@@ -19,7 +19,13 @@ type ErrorResponse struct {
 // HealthCheckResponse represents a health check response
 // @Description Health check response indicating service status
 type HealthCheckResponse struct {
-	Status string `json:"status" example:"ok"`
+	Status   string               `json:"status" example:"ok"`
+	Features *HealthCheckFeatures `json:"features,omitempty"`
+}
+
+// HealthCheckFeatures describes opt-in API capabilities backed by the running service.
+type HealthCheckFeatures struct {
+	IdempotencyKey bool `json:"idempotencyKey" example:"true"`
 }
 
 // ScrapeRequest represents a request to scrape Google Maps

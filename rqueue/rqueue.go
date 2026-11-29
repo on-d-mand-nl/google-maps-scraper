@@ -717,12 +717,8 @@ func (c *Client) getResultCounts(ctx context.Context, jobIDs []int64) (map[int64
 }
 
 func (c *Client) InsertJob(ctx context.Context, args ScrapeJobArgs) (string, error) { //nolint:gocritic // hugeParam: ScrapeJobArgs is 96 bytes but is a River job argument and must be passed by value
-	if args.TimeoutSecs == 0 {
-		args.TimeoutSecs = defaultScrapeTimeoutSecs
-	}
-
-	if args.TimeoutSecs < 1 || time.Duration(args.TimeoutSecs)*time.Second > maxScrapeTimeout {
-		return "", fmt.Errorf("timeout must be between 1 and %d seconds", int(maxScrapeTimeout/time.Second))
+	if err := validateScrapeTimeout(&args); err != nil {
+		return "", err
 	}
 
 	result, err := c.riverClient.Insert(ctx, args, nil)
@@ -731,6 +727,18 @@ func (c *Client) InsertJob(ctx context.Context, args ScrapeJobArgs) (string, err
 	}
 
 	return encodeJobID(result.Job.ID), nil
+}
+
+func validateScrapeTimeout(args *ScrapeJobArgs) error {
+	if args.TimeoutSecs == 0 {
+		args.TimeoutSecs = defaultScrapeTimeoutSecs
+	}
+
+	if args.TimeoutSecs < 1 || time.Duration(args.TimeoutSecs)*time.Second > maxScrapeTimeout {
+		return fmt.Errorf("timeout must be between 1 and %d seconds", int(maxScrapeTimeout/time.Second))
+	}
+
+	return nil
 }
 
 type JobStatus struct {

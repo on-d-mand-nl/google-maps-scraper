@@ -36,6 +36,12 @@
                         "schema": {
                             "$ref": "#/definitions/api.HealthCheckResponse"
                         }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -175,6 +181,52 @@
                 }
             }
         },
+        "/api/v1/requests/{request_id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "scrape"
+                ],
+                "summary": "Look up a scrape acceptance receipt by its stable request UUID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stable UUID for this attempt",
+                        "name": "request_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.ScrapeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/scrape": {
             "post": {
                 "description": "Submit a new Google Maps scrape job for processing",
@@ -220,6 +272,64 @@
                     }
                 }
             }
+        },
+        "/api/v1/scrape/idempotent": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "scrape"
+                ],
+                "summary": "Submit or replay a scrape request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stable UUID for this attempt",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Scrape request parameters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.ScrapeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/api.ScrapeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -244,10 +354,22 @@
                 }
             }
         },
+        "api.HealthCheckFeatures": {
+            "type": "object",
+            "properties": {
+                "idempotencyKey": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "api.HealthCheckResponse": {
             "description": "Health check response indicating service status",
             "type": "object",
             "properties": {
+                "features": {
+                    "$ref": "#/definitions/api.HealthCheckFeatures"
+                },
                 "status": {
                     "type": "string",
                     "example": "ok"

@@ -71,6 +71,16 @@ curl https://your-server/api/v1/jobs/{job_id} \
 
 Full Swagger docs available at `/swagger/` on your deployed instance.
 
+### Idempotent scrape submission
+
+Check `GET /api/v1/health` for `features.idempotencyKey` before opting in. A successful response without the feature means idempotency is unavailable. If the capability check returns `503`, retry the health check before choosing a submission route. Submit to `POST /api/v1/scrape/idempotent` with the existing scrape request body and an `Idempotency-Key` header containing a nonzero UUID. Save the UUID before the first submission and reuse it for that attempt after a timeout or interruption.
+
+A repeated UUID with the same effective request returns the original `202` acceptance receipt with the same `job_id`. Changes to the request under an existing UUID return `409`. Omitted defaults and equivalent coordinate formats compare the same. Use a different UUID only when you intend to start another scrape. The original `POST /api/v1/scrape` endpoint continues to create a new job on each call.
+
+`GET /api/v1/requests/{request_id}` returns the original acceptance receipt or `404` if the provider has no record of that UUID. The receipt survives deletion of the remote scrape and its results. Read `/api/v1/jobs/{job_id}` for current status. All routes use the existing API authentication. Request IDs are shared across authorized keys on the same provider.
+
+Apply the `scrape_requests` migration when updating the provider. Keep the receipt table through provider binary rollbacks so an upgrade can still recognize older keys.
+
 ## Admin UI
 
 Available at `/admin` after login. Manage API keys, provision workers, monitor jobs, and configure 2FA.
