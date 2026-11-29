@@ -69,6 +69,7 @@ func healthCheckHandler(appState *AppState) http.HandlerFunc {
 		if err != nil {
 			log.Error("failed to check scrape request capability", "error", err)
 			respondWithJSON(w, http.StatusServiceUnavailable, ErrorResponse{Message: "scrape request capability is temporarily unavailable"})
+
 			return
 		}
 
@@ -124,7 +125,7 @@ func idempotentScrapeHandler(appState *AppState) http.HandlerFunc {
 			return
 		}
 
-		submitScrape(w, r, func(ctx context.Context, args rqueue.ScrapeJobArgs) (string, error) { //nolint:gocritic // River requires ScrapeJobArgs by value.
+		submitScrape(w, r, func(ctx context.Context, args rqueue.ScrapeJobArgs) (string, error) {
 			return appState.RQueue.InsertIdempotentJob(ctx, requestID, args)
 		})
 	}
@@ -157,6 +158,7 @@ func scrapeRequestHandler(appState *AppState) http.HandlerFunc {
 		if err != nil {
 			log.Error("failed to look up scrape request", "error", err)
 			respondWithJSON(w, http.StatusInternalServerError, ErrorResponse{Message: "failed to look up scrape request"})
+
 			return
 		}
 
@@ -184,6 +186,7 @@ func submitScrape(w http.ResponseWriter, r *http.Request, enqueue func(context.C
 	}
 
 	req.SetDefaults()
+
 	if err := req.Validate(); err != nil {
 		respondWithJSON(w, http.StatusBadRequest, ErrorResponse{Message: err.Error()})
 		return
@@ -201,6 +204,7 @@ func submitScrape(w http.ResponseWriter, r *http.Request, enqueue func(context.C
 		ExtraReviews:   req.ExtraReviews,
 		TimeoutSecs:    req.Timeout,
 	}
+
 	jobID, err := enqueue(r.Context(), jobArgs)
 	if errors.Is(err, rqueue.ErrScrapeRequestConflict) {
 		respondWithJSON(w, http.StatusConflict, ErrorResponse{Message: err.Error()})
@@ -215,6 +219,7 @@ func submitScrape(w http.ResponseWriter, r *http.Request, enqueue func(context.C
 	if err != nil {
 		log.Error("failed to insert job", "error", err, "job_id", jobID)
 		respondWithJSON(w, http.StatusInternalServerError, ErrorResponse{Message: "failed to create job"})
+
 		return
 	}
 

@@ -63,12 +63,14 @@ func (c *Client) InsertIdempotentJob(ctx context.Context, requestID uuid.UUID, a
 	}
 
 	fingerprint := sha256.Sum256(encodedArgs)
+
 	receipt, err := c.replayScrapeRequest(ctx, requestID, fingerprint[:])
 	if !errors.Is(err, ErrScrapeRequestNotFound) {
 		return receipt, err
 	}
 
 	var acceptedJobID string
+
 	err = pgx.BeginFunc(ctx, c.dbPool, func(tx pgx.Tx) error {
 		job, insertErr := c.riverClient.InsertTx(ctx, tx, args, nil)
 		if insertErr != nil {
@@ -76,6 +78,7 @@ func (c *Client) InsertIdempotentJob(ctx context.Context, requestID uuid.UUID, a
 		}
 
 		acceptedJobID = encodeJobID(job.Job.ID)
+
 		inserted, insertErr := tx.Exec(ctx, `INSERT INTO scrape_requests (request_id, payload_hash, remote_job_id)
 			VALUES ($1, $2, $3) ON CONFLICT (request_id) DO NOTHING`, requestID.String(), fingerprint[:], acceptedJobID)
 		if insertErr != nil {
@@ -115,6 +118,7 @@ func (c *Client) replayScrapeRequest(ctx context.Context, requestID uuid.UUID, f
 
 func (c *Client) readScrapeRequestReceipt(ctx context.Context, requestID uuid.UUID) (scrapeRequestReceipt, error) {
 	var receipt scrapeRequestReceipt
+
 	err := c.dbPool.QueryRow(ctx, `SELECT remote_job_id, payload_hash FROM scrape_requests WHERE request_id = $1`, requestID.String()).Scan(&receipt.jobID, &receipt.fingerprint)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return scrapeRequestReceipt{}, ErrScrapeRequestNotFound
@@ -156,6 +160,7 @@ func normalizeScrapeRequest(args *ScrapeJobArgs) error {
 	}
 
 	args.GeoCoordinates = lat + "," + lon
+
 	return nil
 }
 
